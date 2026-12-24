@@ -1,0 +1,258 @@
+# Projeto-IA-Supervisionado
+Repositório do projeto N2-AT2 de Inteligência Artificial I - Aprendizado Supervisionado.
+
+## Base de dados: https://dadosabertos.mec.gov.br/prouni/item/378-bolsas-e-perfil-2025
+
+## **Etapa 1 — Importar bibliotecas**
+
+```python
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import (
+    accuracy_score, precision_score, recall_score, f1_score,
+    ConfusionMatrixDisplay
+)
+```
+
+## **Etapa 2 — Coletar e carregar os dados**
+
+```python
+from google.colab import files
+
+files.upload()
+
+dados = pd.read_csv("prouni_pda_2025.csv", sep=";", encoding="latin1", on_bad_lines="skip")
+print(dados.head())
+```
+
+## **Etapa 3 — Explorar os dados**
+
+```python
+print("Quantidade de beneficiarios:", len(dados))
+print("\nDistribuição das classes:")
+print(dados["TIPO_BOLSA"].value_counts())
+print("\nValores ausentes por coluna:")
+print(dados.isnull().sum())
+```
+
+## **Etapa 4 — Selecionar e transformar características**
+
+```python
+# 1. Tratar valores nulos no curso (se houver)
+dados['NOME_CURSO_BOLSA'] = dados['NOME_CURSO_BOLSA'].fillna('Não informado')
+
+# 2. Criar a coluna 'IDADE'
+dados['ANO_NASCIMENTO'] = pd.to_datetime(
+    dados['DATA_NASCIMENTO'], format='%d/%m/%Y'
+).dt.year
+dados['IDADE'] = dados['ANO_CONCESSAO_BOLSA'] - dados['ANO_NASCIMENTO']
+
+# 3. Selecionar X e Y
+X = dados[['SEXO_BENEFICIARIO', 'IDADE', 'RACA_BENEFICIARIO']].copy()
+
+Y = dados['TIPO_BOLSA'].str.upper().str.strip().map({
+    'BOLSA INTEGRAL': 1,
+    'BOLSA PARCIAL 50%': 0,
+})
+
+# 4. Converter texto em números para X
+X['SEXO_BENEFICIARIO'] = X['SEXO_BENEFICIARIO'].map({'M': 0, 'F': 1})
+X = pd.get_dummies(X, columns=['RACA_BENEFICIARIO'])
+
+### 5. Conferir se ficou tudo limpo (não deve retornar nenhum NaN)
+print('Total de NaNs em Y:', Y.isna().sum())
+print(X.head())
+```
+
+## **Etapa 5 — Separar treinamento, validação e teste**
+
+```python
+X_treino, X_temp, Y_treino, Y_temp = train_test_split(
+    X, Y, test_size=0.30, random_state=42, stratify=Y
+)
+
+X_val, X_teste, Y_val, Y_teste = train_test_split(
+    X_temp, Y_temp, test_size=0.50, random_state=42, stratify=Y_temp
+)
+
+print('Treinamento:', len(X_treino))
+print('Validação:', len(X_val))
+print('Teste:', len(X_teste))
+```
+
+## **Etapa 6 — Limpar e padronizar os dados**
+
+```python
+# 1. Tratar valores nulos no curso
+dados['NOME_CURSO_BOLSA'] = dados['NOME_CURSO_BOLSA'].fillna('Não informado')
+print("Dados prontos para o KNN!")
+```
+
+### **Gráfico sobre os dados**
+```python
+import seaborn as sns
+# Configurando o estilo do gráfico
+sns.set_theme(style="whitegrid")
+
+plt.figure(figsize=(10, 6))
+
+# Gráfico de barras comparando Raça e o Tipo de Bolsa
+sns.countplot(
+    data=dados,
+    x='RACA_BENEFICIARIO',
+    hue='TIPO_BOLSA',
+    palette='Set2'
+)
+
+plt.title(
+    'Distribuição de Bolsas (Integral vs. Parcial) por Raça',
+    fontsize=14,
+    weight='bold'
+)
+plt.xlabel('Raça do Beneficiário', fontsize=12)
+plt.ylabel('Quantidade de Bolsas', fontsize=12)
+plt.xticks(rotation=45)
+plt.legend(title='Tipo de Bolsa')
+
+plt.tight_layout()
+plt.show()
+```
+```python
+plt.figure(figsize=(8, 5))
+
+# Boxplot da Idade em relação ao Tipo de Bolsa
+sns.boxplot(data=dados, x='TIPO_BOLSA', y='IDADE', palette='Pastel1')
+
+plt.title('Comparação de Idade por Tipo de Bolsa', fontsize=14, weight='bold')
+plt.xlabel('Tipo de Bolsa', fontsize=12)
+plt.ylabel('Idade do Beneficiário', fontsize=12)
+
+plt.tight_layout()
+plt.show()
+```
+
+## **Etapa 7 — ALGORITMO 1: K-Nearest Neighbors (KNN)**
+```python
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.metrics import (
+    accuracy_score, precision_score, recall_score, f1_score,
+    ConfusionMatrixDisplay
+)
+import matplotlib.pyplot as plt
+
+# 1. Padronizar as características (essencial para o KNN, pois ele usa distância euclidiana)
+scaler = StandardScaler()
+X_treino_esc = scaler.fit_transform(X_treino)
+X_teste_esc = scaler.transform(X_teste)
+
+# 2. Inicializar e treinar o modelo KNN (utilizando k=5 vizinhos)
+print("Treinando o modelo KNN...")
+knn = KNeighborsClassifier(n_neighbors=5)
+knn.fit(X_treino_esc, Y_treino)
+
+# 3. Realizar previsões no conjunto de teste
+Y_pred_knn = knn.predict(X_teste_esc)
+
+# 4. Calcular as métricas de avaliação obrigatórias
+acuracia = accuracy_score(Y_teste, Y_pred_knn)
+precisao = precision_score(Y_teste, Y_pred_knn, zero_division=0)
+recall = recall_score(Y_teste, Y_pred_knn, zero_division=0)
+f1 = f1_score(Y_teste, Y_pred_knn, zero_division=0)
+
+print("\n--- RESULTADOS DO ALGORITMO 1 (KNN) ---")
+print(f"Acurácia:  {acuracia * 100:.2f}%")
+print(f"Precisão:  {precisao * 100:.2f}%")
+print(f"Recall:    {recall * 100:.2f}%")
+print(f"F1-Score:  {f1 * 100:.2f}%")
+
+# 5. Exibir a Matriz de Confusão (Gráfico obrigatório para o relatório)
+fig, ax = plt.subplots(figsize=(6, 6))
+ConfusionMatrixDisplay.from_estimator(
+    knn, X_teste_esc, Y_teste,
+    display_labels=['Parcial (50%)', 'Integral (100%)'],
+    cmap='Blues', ax=ax
+)
+plt.title("Matriz de Confusão - Algoritmo KNN")
+plt.show()
+```
+
+## **Etapa 8 — ALGORITMO 2: RANDOM FOREST**
+```python
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import (
+    accuracy_score, precision_score, recall_score, f1_score,
+    ConfusionMatrixDisplay
+)
+import matplotlib.pyplot as plt
+
+# 1. Inicializar e treinar o modelo Random Forest
+print("Treinando o modelo Random Forest...")
+rf_model = RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)
+rf_model.fit(X_treino, Y_treino)
+
+# 2. Realizar previsões no conjunto de teste
+Y_pred_rf = rf_model.predict(X_teste)
+
+# 3. Calcular as métricas de avaliação obrigatórias
+acuracia_rf = accuracy_score(Y_teste, Y_pred_rf)
+precisao_rf = precision_score(Y_teste, Y_pred_rf, zero_division=0)
+recall_rf = recall_score(Y_teste, Y_pred_rf, zero_division=0)
+f1_rf = f1_score(Y_teste, Y_pred_rf, zero_division=0)
+
+print("\n--- RESULTADOS DO ALGORITMO 2 (RANDOM FOREST) ---")
+print(f"Acurácia:  {acuracia_rf * 100:.2f}%")
+print(f"Precisão:  {precisao_rf * 100:.2f}%")
+print(f"Recall:    {recall_rf * 100:.2f}%")
+print(f"F1-Score:  {f1_rf * 100:.2f}%")
+
+# 4. Exibir a Matriz de Confusão (Gráfico comparativo)
+fig, ax = plt.subplots(figsize=(6, 6))
+ConfusionMatrixDisplay.from_estimator(
+    rf_model, X_teste, Y_teste,
+    display_labels=['Parcial (50%)', 'Integral (100%)'],
+    cmap='Greens', ax=ax
+)
+plt.title("Matriz de Confusão - Algoritmo Random Forest")
+plt.tight_layout()
+plt.show()from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import (
+    accuracy_score, precision_score, recall_score, f1_score,
+    ConfusionMatrixDisplay
+)
+import matplotlib.pyplot as plt
+
+# 1. Inicializar e treinar o modelo Random Forest
+print("Treinando o modelo Random Forest...")
+rf_model = RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)
+rf_model.fit(X_treino, Y_treino)
+
+# 2. Realizar previsões no conjunto de teste
+Y_pred_rf = rf_model.predict(X_teste)
+
+# 3. Calcular as métricas de avaliação obrigatórias
+acuracia_rf = accuracy_score(Y_teste, Y_pred_rf)
+precisao_rf = precision_score(Y_teste, Y_pred_rf, zero_division=0)
+recall_rf = recall_score(Y_teste, Y_pred_rf, zero_division=0)
+f1_rf = f1_score(Y_teste, Y_pred_rf, zero_division=0)
+
+print("\n--- RESULTADOS DO ALGORITMO 2 (RANDOM FOREST) ---")
+print(f"Acurácia:  {acuracia_rf * 100:.2f}%")
+print(f"Precisão:  {precisao_rf * 100:.2f}%")
+print(f"Recall:    {recall_rf * 100:.2f}%")
+print(f"F1-Score:  {f1_rf * 100:.2f}%")
+
+# 4. Exibir a Matriz de Confusão (Gráfico comparativo)
+fig, ax = plt.subplots(figsize=(6, 6))
+ConfusionMatrixDisplay.from_estimator(
+    rf_model, X_teste, Y_teste,
+    display_labels=['Parcial (50%)', 'Integral (100%)'],
+    cmap='Greens', ax=ax
+)
+plt.title("Matriz de Confusão - Algoritmo Random Forest")
+plt.tight_layout()
+plt.show()
+```
